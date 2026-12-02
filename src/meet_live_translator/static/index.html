@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Meet Live Translator · Google Meet 实时同传控制台</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot" id="global-dot"></div>
+        <div>
+          <h1>Meet Live Translator</h1>
+          <span class="subtitle">Gemini Live API · PipeWire 虚拟声卡双向同传</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <span id="va-badge" class="badge badge-warn">检测虚拟声卡中...</span>
+        <button id="btn-setup-va" class="btn btn-secondary" title="创建虚拟扬声器和虚拟麦克风">初始化虚拟声卡</button>
+        <button id="btn-teardown-va" class="btn btn-ghost" title="清理本工具创建的虚拟设备">清理虚拟声卡</button>
+        <button id="btn-toggle-run" class="btn btn-primary">▶ 开始实时同传</button>
+      </div>
+    </header>
+
+    <div id="alert-banner" class="alert-banner hidden"></div>
+
+    <main class="workspace">
+      <aside class="sidebar">
+        <!-- API Key Card -->
+        <section class="card">
+          <div class="card-header">
+            <h2>🔑 Gemini API 配置</h2>
+            <span id="apikey-badge" class="pill pill-warn">未配置</span>
+          </div>
+          <div class="field-row">
+            <input id="api-key-input" type="password" placeholder="粘贴 GEMINI_API_KEY（或写入 .env）" />
+            <button id="btn-save-key" class="btn btn-secondary btn-sm">应用</button>
+          </div>
+          <p class="hint">仅驻留在本地内存，不会上传至任何第三方服务器。</p>
+        </section>
+
+        <!-- Listen Channel Card -->
+        <section class="card">
+          <div class="card-header">
+            <h2>🎧 听译通道（对方 → 我）</h2>
+            <label class="switch">
+              <input id="listen-enabled" type="checkbox" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <div class="status-line">
+            <span class="status-pill" id="listen-status">未启动</span>
+            <div class="meter-wrap" title="Google Meet 输入电平">
+              <div class="meter-bar" id="listen-meter"></div>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <label>
+              <span>译成语言</span>
+              <select id="listen-lang"></select>
+            </label>
+            <label>
+              <span>耳机输出设备</span>
+              <select id="headphone-sink"></select>
+            </label>
+          </div>
+
+          <div class="preset-row">
+            <button id="preset-dub" class="btn btn-chip">🎙️ 语音同传 + 字幕</button>
+            <button id="preset-sub" class="btn btn-chip">💬 仅看双语字幕</button>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-label">
+              <span>对方原声监听</span>
+              <span id="orig-gain-val">25%</span>
+            </div>
+            <input id="orig-gain" type="range" min="0" max="100" value="25" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-label">
+              <span>AI 同传语音</span>
+              <div class="inline-controls">
+                <span id="trans-gain-val">100%</span>
+                <label class="mini-check">
+                  <input id="trans-muted" type="checkbox" /> 静音
+                </label>
+              </div>
+            </div>
+            <input id="trans-gain" type="range" min="0" max="150" value="100" />
+          </div>
+        </section>
+
+        <!-- Speak Channel Card -->
+        <section class="card">
+          <div class="card-header">
+            <h2>🎙️ 说译通道（我 → Google Meet）</h2>
+          </div>
+          <div class="segmented" id="speak-mode-group">
+            <button data-mode="off" class="seg-btn active">待机静音</button>
+            <button data-mode="translate" class="seg-btn">AI 同传发言</button>
+            <button data-mode="passthrough" class="seg-btn">原声直通</button>
+          </div>
+
+          <div class="status-line">
+            <span class="status-pill" id="speak-status">未启动</span>
+            <div class="meter-wrap" title="麦克风输入电平">
+              <div class="meter-bar meter-speak" id="speak-meter"></div>
+            </div>
+          </div>
+
+          <div class="form-grid">
+            <label>
+              <span>我说话译成</span>
+              <select id="speak-lang"></select>
+            </label>
+            <label>
+              <span>物理麦克风</span>
+              <select id="mic-source"></select>
+            </label>
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-label">
+              <span>送入 Meet 音量</span>
+              <span id="speak-gain-val">100%</span>
+            </div>
+            <input id="speak-gain" type="range" min="0" max="150" value="100" />
+          </div>
+        </section>
+
+        <!-- Glossary & Context -->
+        <section class="card">
+          <div class="card-header">
+            <h2>📚 术语表与会议语境</h2>
+            <button id="btn-apply-glossary" class="btn btn-secondary btn-sm">应用</button>
+          </div>
+          <label class="stack-label">
+            <span>会议主题 / 背景</span>
+            <input id="context-note" type="text" placeholder="例：机器人双臂遥操作架构技术评审" />
+          </label>
+          <label class="stack-label">
+            <span>专有名词 / 术语映射（每行一条）</span>
+            <textarea id="glossary" rows="3" placeholder="例：&#10;Khameleon -> 保持原文不翻译&#10;teleop -> 遥操作&#10;Orin -> Orin 计算单元"></textarea>
+          </label>
+        </section>
+
+        <!-- Google Meet Setup Hint -->
+        <section class="card card-guide">
+          <h2>⚡ Google Meet 音频设置指引</h2>
+          <ol>
+            <li>在 Google Meet 右下角打开 <strong>设置 → 音频</strong></li>
+            <li><strong>扬声器</strong> 选：<code>Meet Translator - Speaker (Select in Meet)</code></li>
+            <li><strong>麦克风</strong> 选：<code>Meet Translator - Mic (Select in Meet)</code></li>
+            <li>使用双向语音同传时请<strong>务必佩戴耳机</strong>防止回声。</li>
+          </ol>
+        </section>
+      </aside>
+
+      <section class="transcript-panel">
+        <div class="transcript-toolbar">
+          <div class="toolbar-left">
+            <h2>实时双语字幕流</h2>
+            <span class="count-tag" id="entry-count">0 条</span>
+          </div>
+          <div class="toolbar-right">
+            <button id="btn-font-size" class="btn btn-ghost btn-sm">字号：标准</button>
+            <button id="btn-summary" class="btn btn-secondary btn-sm">✨ AI 会议纪要</button>
+            <a href="/api/transcripts/export" class="btn btn-ghost btn-sm" download>⬇ 导出 MD</a>
+            <button id="btn-clear" class="btn btn-ghost btn-sm">清空</button>
+          </div>
+        </div>
+
+        <div id="transcript-list" class="transcript-list">
+          <div class="empty-state">
+            <p>🎧 点击右上角 <strong>「开始实时同传」</strong>，并在 Google Meet 中选择虚拟扬声器与虚拟麦克风。</p>
+            <p class="empty-sub">会议开始后，双语原文与译文将在此实时滚动显示。</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Summary Modal -->
+  <div id="summary-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>✨ AI 会议纪要</h3>
+        <button id="btn-close-modal" class="btn btn-ghost btn-sm">✕</button>
+      </div>
+      <pre id="summary-content" class="summary-content"></pre>
+      <div class="modal-footer">
+        <button id="btn-copy-summary" class="btn btn-primary btn-sm">复制纪要</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
